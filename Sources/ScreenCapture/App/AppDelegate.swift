@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
@@ -24,6 +25,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CGPreflightScreenCaptureAccess() {
             ScreenCapturer.shared.prewarm()
         }
+        DispatchQueue.main.async { Self.enableLaunchAtLoginOnce() }
+    }
+
+    /// Launch at login defaults to ON: registered once, on the first launch of an installed copy
+    /// (not a build-folder copy). After that the Settings toggle is the source of truth.
+    private static func enableLaunchAtLoginOnce() {
+        let key = "didSetupLaunchAtLogin"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let path = Bundle.main.bundleURL.deletingLastPathComponent().path
+        let installed = path == "/Applications"
+            || path == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
+        guard installed else { return }
+        if SMAppService.mainApp.status != .enabled {
+            try? SMAppService.mainApp.register()
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
